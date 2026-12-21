@@ -38,6 +38,7 @@ ADD_OWQ_WOL=true       # luci-app-owq-wol（网络唤醒，依赖 etherwake）
 ADD_WATCHDOG=true      # luci-app-watchdog（看门狗，包在子目录，需特殊处理）
 ADD_TASKPLAN=true      # luci-app-taskplan（定时任务）
 ADD_OAF=true           # luci-app-oaf（应用过滤，含内核模块，高风险）
+ADD_FCM=true           # FanchmWrt-FCM：fwx/fwxd + 行为管理/审计/主题（ponwrt-fcm）
 ADD_LUCI_APP=true       # qwe-qaq/luci-app 仓库（monorepo）
                         #   ├─ luci-app-natmode     NAT 类型三选一（网络 → NAT 类型）
                         #   ├─ luci-app-pon-status  PON 光模块卡片（概览页「系统」下一格）
@@ -82,6 +83,93 @@ clone() {  # clone <url> <dir> [branch]
   echo "::error::克隆失败: $url"
   return 1
 }
+
+# =========================================================
+# FanchmWrt-FCM (ponwrt-fcm)：
+#   fwx 内核 DPI + fwxd + libfwx_common + 主题 + 行为管理/审计应用
+#   只加包/配置，不动 pbs05 的 PON/内核代码
+# =========================================================
+if [ "${ADD_FCM:-true}" = "true" ]; then
+  echo "--- FanchmWrt-FCM ---"
+  if ! grep -q '^src-git fanchmwrt ' feeds.conf.default 2>/dev/null; then
+    echo 'src-git fanchmwrt https://github.com/fanchmwrt/fanchmwrt-packages.git' >> feeds.conf.default
+  fi
+  if ! ./scripts/feeds update fanchmwrt; then
+    echo "::error::fanchmwrt feed 更新失败"
+    exit 1
+  fi
+  if ! ./scripts/feeds install -a; then
+    echo "::error::feeds install 失败"
+    exit 1
+  fi
+  FCM_TMP="$(mktemp -d)/fcm"
+  if git clone --depth 1 --filter=blob:none --sparse https://github.com/destan19/ponwrt-fcm.git "$FCM_TMP"; then
+    if ! ( cd "$FCM_TMP" && git sparse-checkout set package/fcm ); then
+      echo "::error::FCM sparse-checkout 失败"
+      rm -rf "$FCM_TMP"
+      exit 1
+    fi
+  else
+    echo "::warning::FCM 稀疏克隆失败，回退完整浅克隆"
+    rm -rf "$FCM_TMP"
+    if ! git clone --depth 1 https://github.com/destan19/ponwrt-fcm.git "$FCM_TMP"; then
+      echo "::error::FCM 仓库拉取失败"
+      exit 1
+    fi
+  fi
+  if [ ! -f "$FCM_TMP/package/fcm/fwx/Makefile" ]; then
+    echo "::error::FCM package/fcm 内容不完整"
+    rm -rf "$FCM_TMP"
+    exit 1
+  fi
+  rm -rf package/fcm
+  cp -a "$FCM_TMP/package/fcm" package/fcm
+  rm -rf "$FCM_TMP"
+  echo "✅ FCM package/fcm 已复制"
+  RC="package/base-files/files/etc/rc.local"
+  if [ -f "$RC" ] && ! grep -q '/usr/bin/fwx_app_init' "$RC"; then
+    sed -i '/^exit 0/i /usr/bin/fwx_app_init' "$RC"
+  fi
+  SY="package/base-files/files/etc/sysupgrade.conf"
+  touch "$SY"
+  for p in /etc/fwxd/ /www/luci-static/resources/app_icons/ /fwx_root /fwx_data; do
+    grep -qxF "$p" "$SY" || echo "$p" >> "$SY"
+  done
+  python3 - <<'PY'
+from pathlib import Path
+p = Path('package/base-files/Makefile')
+s = p.read_text()
+needle = '$(call FeedSourcesAppendAPK,$(1)/etc/apk/repositories.d/distfeeds.list)'
+line = "\tsed -i '/fanchmwrt/d' $(1)/etc/apk/repositories.d/distfeeds.list\n"
+if "sed -i '/fanchmwrt/d'" not in s:
+    if needle not in s:
+        raise SystemExit('FeedSourcesAppendAPK line not found in base-files Makefile')
+    p.write_text(s.replace(needle + '\n', needle + '\n' + line, 1))
+PY
+  if [ "$?" -ne 0 ]; then
+    echo "::error::FCM base-files Makefile patch 失败"
+    exit 1
+  fi
+fi
+# OpenClash Meta 核心（OpenClash 插件本身由 diy-part1 下方拉取；这里只补核心文件）
+if [ "${ADD_OPENCLASH:-true}" = "true" ]; then
+  CORE_DIR="package/base-files/files/etc/openclash/core"
+  if [ ! -s "$CORE_DIR/clash_meta" ]; then
+    CORE_TMP="$(mktemp -d)"
+    if curl -fL --retry 3 --connect-timeout 20 -o "$CORE_TMP/clash.tar.gz" \
+        'https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz' \
+      && tar -xzf "$CORE_TMP/clash.tar.gz" -C "$CORE_TMP" \
+      && [ -f "$CORE_TMP/clash" ]; then
+      mkdir -p "$CORE_DIR"
+      install -m 0755 "$CORE_TMP/clash" "$CORE_DIR/clash_meta"
+      echo "✅ OpenClash Meta 核心已加入"
+    else
+      echo "::warning::OpenClash Meta 核心下载失败；固件可先不含核心，刷后手动放"
+    fi
+    rm -rf "$CORE_TMP"
+  fi
+fi
+
 # =========================================================
 # qwe-qaq/luci-app —— monorepo，五个 LuCI 插件：
 #   luci-app-natmode / luci-app-pon-status / luci-app-igmpproxy /
