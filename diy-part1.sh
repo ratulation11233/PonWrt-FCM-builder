@@ -126,6 +126,14 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   cp -a "$FCM_TMP/package/fcm" package/fcm
   rm -rf "$FCM_TMP"
   echo "✅ FCM package/fcm 已复制"
+  FCM_KPATCH_REL="target/linux/generic/hack-6.18/951-fwx-nf-conn-struct-user-hook.patch"
+  if [ ! -f "$REPO_DIR/patches/951-fwx-nf-conn-struct-user-hook.patch" ]; then
+    echo "::error::缺少 FCM 内核补丁 patches/951-fwx-nf-conn-struct-user-hook.patch"
+    exit 1
+  fi
+  mkdir -p target/linux/generic/hack-6.18
+  cp "$REPO_DIR/patches/951-fwx-nf-conn-struct-user-hook.patch" "$FCM_KPATCH_REL"
+  echo "✅ FCM 内核补丁已放入 target/linux/generic/hack-6.18"
   RC="package/base-files/files/etc/rc.local"
   if [ -f "$RC" ] && ! grep -q '/usr/bin/fwx_app_init' "$RC"; then
     sed -i '/^exit 0/i /usr/bin/fwx_app_init' "$RC"
