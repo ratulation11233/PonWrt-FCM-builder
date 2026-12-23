@@ -13,6 +13,14 @@ mkdir -p "$PKG_DIR"
 # 本 CI 仓库根目录（脚本随 checkout 一起下来，workflow 用绝对路径调用）
 # 预编译 / 本地维护的包放在 packages/ 下，由下面 ADD_XXEASYMESH 那段拷进 package/custom。
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# PR #70 compile verification: use the #69 QoS branch tree (includes #66 prerequisites).
+if [ "${PR70_QOS_TEST:-1}" = "1" ]; then
+  echo "Fetching PR #70 QoS branch..."
+  git fetch --depth=1 https://github.com/excelwang/ponwrt.git submit/airoha-qos-policy-20261025 || { echo "::error::PR70 fetch failed"; exit 1; }
+  git checkout FETCH_HEAD || { echo "::error::PR70 checkout failed"; exit 1; }
+  git log -1 --oneline
+fi
 # Pin packages to openwrt-25.12: packages master removed lang/rust, while
 # PonWrt airoha-ponctl still includes feeds/packages/lang/rust/rust-package.mk.
 for _pf in feeds.conf feeds.conf.default; do
