@@ -103,7 +103,7 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
     exit 1
   fi
   FCM_TMP="$(mktemp -d)/fcm"
-  if git clone --depth 1 --filter=blob:none --sparse https://github.com/destan19/ponwrt-fcm.git "$FCM_TMP"; then
+  if git clone --depth 1 --branch fanchmwrt-25.12.7 --filter=blob:none --sparse https://github.com/fanchmwrt/fanchmwrt.git "$FCM_TMP"; then
     if ! ( cd "$FCM_TMP" && git sparse-checkout set package/fcm ); then
       echo "::error::FCM sparse-checkout 失败"
       rm -rf "$FCM_TMP"
@@ -112,7 +112,7 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   else
     echo "::warning::FCM 稀疏克隆失败，回退完整浅克隆"
     rm -rf "$FCM_TMP"
-    if ! git clone --depth 1 https://github.com/destan19/ponwrt-fcm.git "$FCM_TMP"; then
+    if ! git clone --depth 1 --branch fanchmwrt-25.12.7 https://github.com/fanchmwrt/fanchmwrt.git "$FCM_TMP"; then
       echo "::error::FCM 仓库拉取失败"
       exit 1
     fi
@@ -124,6 +124,15 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   fi
   rm -rf package/fcm
   cp -a "$FCM_TMP/package/fcm" package/fcm
+  # Keep only the FCM core/QoS components. The mainline package/fcm also
+  # contains fwx_urlfilter/fullconenat/shortcut-fe etc., which duplicate
+  # packages already supplied by fanchmwrt-packages and are not selected.
+  for _fcm_dir in package/fcm/*; do
+    case "$(basename "$_fcm_dir")" in
+      fwx|fwxd|libfwx_common|luci-theme-fanchmwrt|qosd) ;;
+      *) rm -rf "$_fcm_dir" ;;
+    esac
+  done
   rm -rf "$FCM_TMP"
   echo "✅ FCM package/fcm 已复制"
   FCM_KPATCH_REL="target/linux/generic/hack-6.18/951-fwx-nf-conn-struct-user-hook.patch"
@@ -140,7 +149,7 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   fi
   SY="package/base-files/files/etc/sysupgrade.conf"
   touch "$SY"
-  for p in /etc/fwxd/ /www/luci-static/resources/app_icons/ /fwx_root /fwx_data; do
+  for p in /etc/fwxd/ /www/luci-static/resources/app_icons/ /www/luci-static/resources/brand_icons/ /fwx_root /fwx_data; do
     grep -qxF "$p" "$SY" || echo "$p" >> "$SY"
   done
   python3 - <<'PY'
