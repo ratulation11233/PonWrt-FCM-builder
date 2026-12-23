@@ -21,18 +21,23 @@ if [ "${PR70_QOS_TEST:-1}" = "1" ]; then
   git checkout FETCH_HEAD || { echo "::error::PR70 checkout failed"; exit 1; }
   git log -1 --oneline
 fi
-# Pin packages to openwrt-25.12: packages master removed lang/rust, while
-# PonWrt airoha-ponctl still includes feeds/packages/lang/rust/rust-package.mk.
-for _pf in feeds.conf feeds.conf.default; do
-  if [ -f "$_pf" ] && grep -q '^src-git packages ' "$_pf"; then
-    sed -i 's#^src-git packages .*#src-git packages https://github.com/immortalwrt/packages.git;openwrt-25.12#' "$_pf"
-    echo "Pinned packages feed in $_pf"
-    grep '^src-git packages ' "$_pf"
-  fi
-done
-rm -rf feeds/packages
-./scripts/feeds update packages || { echo "::error::packages feed update failed"; exit 1; }
-./scripts/feeds install -a || { echo "::error::feeds install after rust pin failed"; exit 1; }
+# packages master no longer ships lang/rust; add only lang/rust from 25.12 for airoha-ponctl.
+RUST_TMP="$(mktemp -d)"
+if ! git clone --depth 1 --branch openwrt-25.12 --filter=blob:none --sparse https://github.com/immortalwrt/packages.git "$RUST_TMP/packages"; then
+  echo "::error::rust package clone failed"
+  exit 1
+fi
+if ! ( cd "$RUST_TMP/packages" && git sparse-checkout set lang/rust ); then
+  echo "::error::rust package sparse-checkout failed"
+  exit 1
+fi
+rm -rf feeds/packages/lang/rust
+cp -a "$RUST_TMP/packages/lang/rust" feeds/packages/lang/rust || { echo "::error::rust package copy failed"; exit 1; }
+rm -rf "$RUST_TMP"
+test -f feeds/packages/lang/rust/rust-package.mk || { echo "::error::rust-package.mk missing"; exit 1; }
+mkdir -p package/feeds/packages
+ln -sfn ../../../feeds/packages/lang/rust package/feeds/packages/rust
+./scripts/feeds install -a || { echo "::error::feeds install after rust fix failed"; exit 1; }
 # ---------------------------------------------------------
 # 插件开关
 # ⚠ 关掉某个开关，defconfig 会把 config 里对应的 =y 静默剔除 —— 两处必须一起改。
