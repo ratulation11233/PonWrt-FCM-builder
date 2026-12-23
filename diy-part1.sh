@@ -152,6 +152,16 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   done
   rm -rf "$FCM_TMP"
   echo "✅ FCM package/fcm 已复制"
+
+  # Linux 6.18 SFE compatibility:
+  # - sk_buff.fast_forwarded is gone; the assignment is unnecessary on 6.18.
+  # - from_timer() was removed; timer_container_of() is the 6.18 spelling.
+  for _sfe_src in package/fcm/shortcut-fe/src/*.c; do
+    [ -f "$_sfe_src" ] || continue
+    sed -i '/skb->fast_forwarded = 1;/d' "$_sfe_src"
+    sed -i 's/\bfrom_timer(/timer_container_of(/g' "$_sfe_src"
+  done
+  echo "✅ shortcut-fe 6.18 兼容补丁已应用"
   FCM_KPATCH_REL="target/linux/generic/hack-6.18/951-fwx-nf-conn-struct-user-hook.patch"
   if [ ! -f "$REPO_DIR/patches/951-fwx-nf-conn-struct-user-hook.patch" ]; then
     echo "::error::缺少 FCM 内核补丁 patches/951-fwx-nf-conn-struct-user-hook.patch"
