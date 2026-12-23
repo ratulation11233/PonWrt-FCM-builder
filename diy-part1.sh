@@ -17,7 +17,7 @@ REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 # PonWrt airoha-ponctl still includes feeds/packages/lang/rust/rust-package.mk.
 for _pf in feeds.conf feeds.conf.default; do
   if [ -f "$_pf" ] && grep -q '^src-git packages ' "$_pf"; then
-    sed -i 's#^src-git packages .*#src-git packages https://github.com/immortalwrt/packages.git^openwrt-25.12#' "$_pf"
+    sed -i 's#^src-git packages .*#src-git packages https://github.com/immortalwrt/packages.git;openwrt-25.12#' "$_pf"
     echo "Pinned packages feed in $_pf"
     grep '^src-git packages ' "$_pf"
   fi
