@@ -158,7 +158,6 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   # - from_timer() was removed; timer_container_of() is the 6.18 spelling.
   for _sfe_src in package/fcm/shortcut-fe/src/*.c; do
     [ -f "$_sfe_src" ] || continue
-    sed -i '/skb->fast_forwarded = 1;/d' "$_sfe_src"
     sed -i 's/\bfrom_timer(/timer_container_of(/g' "$_sfe_src"
   done
   echo "✅ shortcut-fe 6.18 兼容补丁已应用"
@@ -170,6 +169,12 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   mkdir -p target/linux/generic/hack-6.18
   cp "$REPO_DIR/patches/951-fwx-nf-conn-struct-user-hook.patch" "$FCM_KPATCH_REL"
   echo "✅ FCM 内核补丁已放入 target/linux/generic/hack-6.18"
+  # FCM 1.0.6 shortcut-fe needs the SFE kernel hook/header patch. It was not
+  # copied by the original FCM block; fetch FCM's own 952 patch into 6.18.
+  SFE_PATCH_REL="target/linux/generic/hack-6.18/952-net-netfilter-shortcut-fe-hook.patch"
+  curl -fL --retry 3 --connect-timeout 20 -o "$SFE_PATCH_REL" "https://raw.githubusercontent.com/fanchmwrt/fanchmwrt/fanchmwrt-25.12.7/target/linux/generic/hack-6.12/952-net-netfilter-shortcut-fe-hook.patch" || { echo "::error::FCM 952 SFE patch download failed"; exit 1; }
+  test -s "$SFE_PATCH_REL" || { echo "::error::FCM 952 SFE patch empty"; exit 1; }
+  echo "✅ FCM 952 SFE 内核补丁已加入"
   RC="package/base-files/files/etc/rc.local"
   if [ -f "$RC" ] && ! grep -q '/usr/bin/fwx_app_init' "$RC"; then
     sed -i '/^exit 0/i /usr/bin/fwx_app_init' "$RC"
