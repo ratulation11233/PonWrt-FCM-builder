@@ -603,6 +603,9 @@ done
 # custom/<pkg>/Makefile 深度 3 本来就会被扫到，不需要注册 feed；旧 src-link
 # custom feed 反而会让同一批 Makefile 被扫两遍、行为随扫描顺序漂移。
 # ---------------------------------------------------------
+# packages-25.12 的 sane-backends 与核心 hardware-support 都声明 scanner group，
+# 且本构建不使用该包；移除其 package/feeds 符号链接，避免 prepare-tmpinfo 中断。
+rm -rf package/feeds/packages/sane-backends
 if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   # 强制重建索引：只删 tmp/.packageinfo 不够，scan_unchanged 会拿
   # tmp/info/.scan-*.stamp 比 mtime 跳过扫描，故 stamp 与 .files* 清单一起删。
