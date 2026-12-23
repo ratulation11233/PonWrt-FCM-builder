@@ -129,7 +129,7 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   # packages already supplied by fanchmwrt-packages and are not selected.
   for _fcm_dir in package/fcm/*; do
     case "$(basename "$_fcm_dir")" in
-      fwx|fwxd|libfwx_common|luci-theme-fanchmwrt|qosd) ;;
+      fwx|fwxd|libfwx_common|luci-theme-fanchmwrt|qosd|shortcut-fe) ;;
       *) rm -rf "$_fcm_dir" ;;
     esac
   done
