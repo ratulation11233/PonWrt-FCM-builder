@@ -182,8 +182,9 @@ if [ "${ADD_FCM:-true}" = "true" ]; then
   SFE_PATCH_REL="target/linux/generic/hack-6.18/952-net-netfilter-shortcut-fe-hook.patch"
   curl -fL --retry 3 --connect-timeout 20 -o "$SFE_PATCH_REL" "https://raw.githubusercontent.com/fanchmwrt/fanchmwrt/fanchmwrt-25.12.7/target/linux/generic/hack-6.12/952-net-netfilter-shortcut-fe-hook.patch" || { echo "::error::FCM 952 SFE patch download failed"; exit 1; }
   test -s "$SFE_PATCH_REL" || { echo "::error::FCM 952 SFE patch empty"; exit 1; }
-  # FCM 952 contains a skbuff.h hunk written against an older tree. Replace
-  # only that section with the 6.18-adapted hunk from lede's 953 patch.
+  # FCM 952's skbuff.h hunk is sensitive to the base tree's neighbor fields.
+  # Use a minimal hunk anchored only on the stable "unreadable:1" field, which
+  # fcm 952/common 6.18 trees all contain, and insert fast_forwarded there.
   LEDE_SFE_TMP="$(mktemp)"
   curl -fL --retry 3 --connect-timeout 20 -o "$LEDE_SFE_TMP" "https://raw.githubusercontent.com/coolsnowwolf/lede/master/target/linux/generic/hack-6.18/953-net-patch-linux-kernel-to-support-shortcut-fe.patch" || { echo "::error::lede 953 patch download failed"; exit 1; }
   python3 - "$SFE_PATCH_REL" "$LEDE_SFE_TMP" <<'PY'
@@ -192,17 +193,30 @@ fcm_path, lede_path = sys.argv[1], sys.argv[2]
 fcm = open(fcm_path, encoding='utf-8').read()
 lede = open(lede_path, encoding='utf-8').read()
 m = re.search(r'(?ms)^--- a/include/linux/skbuff\.h\n.*?(?=^--- a/|\Z)', lede)
-if not m:
-    raise SystemExit('lede skbuff hunk not found')
+ctx = None
+if m:
+    for line in m.group(0).splitlines():
+        if 'unreadable:1' in line and line.startswith(' '):
+            ctx = line
+            break
+if not ctx:
+    raise SystemExit('unreadable context line not found')
+hunk = ('--- a/include/linux/skbuff.h\n'
+        '+++ b/include/linux/skbuff.h\n'
+        '@@ -1033,1 +1033,4 @@\n'
+        + ctx + '\n'
+        '+#ifdef CONFIG_SHORTCUT_FE\n'
+        '+\t__u8\t\t\tfast_forwarded:1;\n'
+        '+#endif\n')
 start = fcm.find('diff -urN a/include/linux/skbuff.h')
 end = fcm.find('diff -urN a/include/net/netfilter/nf_sfe.h', start)
 if start < 0 or end < 0:
     raise SystemExit('FCM skbuff section not found')
-fcm = fcm[:start] + m.group(0) + fcm[end:]
+fcm = fcm[:start] + hunk + fcm[end:]
 open(fcm_path, 'w', encoding='utf-8').write(fcm)
-print('FCM 952 skbuff hunk replaced with 6.18-compatible hunk')
+print('FCM 952 skbuff hunk replaced with minimal unreadable-anchored hunk')
 PY
-  if [ $? -ne 0 ]; then echo "::error::SFE 6.18 hunk adaptation failed"; exit 1; fi
+  if [ $? -ne 0 ]; then echo "::error::SFE minimal hunk adaptation failed"; exit 1; fi
   rm -f "$LEDE_SFE_TMP"
   echo "✅ FCM 952 SFE 内核补丁已加入"
   RC="package/base-files/files/etc/rc.local"
